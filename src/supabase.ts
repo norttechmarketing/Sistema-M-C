@@ -13,9 +13,9 @@ export async function callFn(name: string, body: any): Promise<any> {
 }
 // quem vê cada tela
 export const ACCESS: Record<string, string[]> = {
-  admin: ['dash', 'chat', 'funil', 'ia_an', 'conv', 'ia', 'clientes', 'processos', 'agenda', 'contratos', 'fin', 'nf', 'rel', 'cfg'],
-  advogado: ['dash', 'chat', 'funil', 'ia_an', 'conv', 'ia', 'clientes', 'processos', 'agenda', 'contratos', 'rel', 'cfg'],
-  atendente: ['dash', 'chat', 'funil', 'ia_an', 'clientes', 'agenda', 'cfg'],
+  admin: ['dash', 'chat', 'funil', 'ia_an', 'conv', 'ia', 'clientes', 'processos', 'agenda', 'reun', 'contratos', 'fin', 'nf', 'rel', 'cfg'],
+  advogado: ['dash', 'chat', 'funil', 'ia_an', 'conv', 'ia', 'clientes', 'processos', 'agenda', 'reun', 'contratos', 'rel', 'cfg'],
+  atendente: ['dash', 'chat', 'funil', 'ia_an', 'clientes', 'agenda', 'reun', 'cfg'],
   financeiro: ['dash', 'clientes', 'contratos', 'fin', 'nf', 'rel', 'cfg'],
 }
 export const can = (role: string, page: string) => (ACCESS[role] || []).includes(page)

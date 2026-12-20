@@ -5,22 +5,27 @@ import { initials } from './util'
 import Login, { NovaSenha } from './pages/Login'
 import { can } from './supabase'
 import Sino from './Sino'
+import SalaCliente from './pages/SalaCliente'
 
 const P = {
   dash: lazy(() => import('./pages/Dashboard')), chat: lazy(() => import('./pages/Atendimento')), funil: lazy(() => import('./pages/Funil')),
   conv: lazy(() => import('./pages/Conversoes')), ia_an: lazy(() => import('./pages/Analises')), ia: lazy(() => import('./pages/Assistente')), clientes: lazy(() => import('./pages/Cadastros').then(m => ({ default: m.Clientes }))),
-  processos: lazy(() => import('./pages/Cadastros').then(m => ({ default: m.Processos }))), agenda: lazy(() => import('./pages/Cadastros').then(m => ({ default: m.Agenda }))),
+  processos: lazy(() => import('./pages/Cadastros').then(m => ({ default: m.Processos }))), agenda: lazy(() => import('./pages/Cadastros').then(m => ({ default: m.Agenda }))), reun: lazy(() => import('./pages/Reunioes')),
   contratos: lazy(() => import('./pages/Cadastros').then(m => ({ default: m.Contratos }))), fin: lazy(() => import('./pages/Financeiro')),
   nf: lazy(() => import('./pages/Notas')), rel: lazy(() => import('./pages/Relatorios')), cfg: lazy(() => import('./pages/Config')),
 }
 type K = keyof typeof P
 const MENU: ([string] | [K, string])[] = [['Principal'], ['dash', 'Dashboard'], ['chat', 'Atendimento'], ['funil', 'Funil de leads'], ['ia_an', 'IA · Análises'], ['conv', 'Conversões Ads'],
-  ['Escritório'], ['ia', 'Assistente jurídico IA'], ['clientes', 'Clientes'], ['processos', 'Processos'], ['agenda', 'Agenda e prazos'], ['contratos', 'Contratos'],
+  ['Escritório'], ['ia', 'Assistente jurídico IA'], ['clientes', 'Clientes'], ['processos', 'Processos'], ['agenda', 'Agenda e prazos'], ['reun', 'Reuniões'], ['contratos', 'Contratos'],
   ['Gestão'], ['fin', 'Financeiro'], ['nf', 'Notas fiscais'], ['rel', 'Relatórios'], ['cfg', 'Configurações']]
 
 export type Profile = { id: string; name: string; email: string; role: string; active: boolean }
 
 export default function App() {
+  if (location.pathname.startsWith('/sala/')) return <SalaCliente room={location.pathname.split('/')[2] || ''} />
+  return <Sistema />
+}
+function Sistema() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [me, setMe] = useState<Profile | null | undefined>(undefined)
   const [page, setPage] = useState<K>(() => (location.hash.slice(1) as K) in P ? location.hash.slice(1) as K : 'dash')

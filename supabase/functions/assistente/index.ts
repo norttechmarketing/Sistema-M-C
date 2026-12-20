@@ -27,6 +27,10 @@ Deno.serve(async req => {
     if (cv?.[0]) { const { data: m } = await db.from('messages').select('direction,body,created_at').eq('conversation_id', cv[0].id).order('created_at', { ascending: false }).limit(40)
       if (m?.length) ctx += `\n## Últimas mensagens do WhatsApp (in = cliente)\n` + m.reverse().map(x => `[${x.direction}] ${x.body}`).join('\n') }
   }
+  if (b.client_id) {
+    const { data: mt } = await db.from('meetings').select('title,starts_at,summary,notes').eq('client_id', b.client_id).order('starts_at', { ascending: false }).limit(5)
+    if (mt?.length) ctx += `\n## Reuniões com o cliente (mais recentes)\n` + mt.map(x => `### ${x.title} (${String(x.starts_at).slice(0, 10)})\n${x.summary || x.notes || ''}`).join('\n').slice(0, 30000)
+  }
   if (b.process_id) {
     const { data: p } = await db.from('processes').select('number,area,court,opposing_party,status,value,next_deadline,notes').eq('id', b.process_id).maybeSingle()
     const { data: ev } = await db.from('process_events').select('date,description').eq('process_id', b.process_id).order('date').limit(60)

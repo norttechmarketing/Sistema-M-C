@@ -84,5 +84,6 @@ textarea.inp{min-height:90px;resize:vertical}
  .app{grid-template-columns:1fr}.sb{position:fixed;inset:0 auto 0 0;width:260px;z-index:40;transform:translateX(-100%);transition:transform .2s}.sb.open{transform:none}
  .menu-btn{display:grid;place-items:center}.top{padding:0 14px}.top h1{font-size:21px}.ct{padding:14px}
  .grid2,.ai-grid,.form{grid-template-columns:1fr}.login{grid-template-columns:1fr}.login .l{padding:36px 26px}.login .l h1{font-size:32px}
+ .sala{grid-template-columns:1fr!important;height:auto!important}.sala>div:first-child{height:60vh}
  .wa{grid-template-columns:1fr}.wa.chat .wl{display:none}.wa:not(.chat) .cv{display:none}.msgs{padding:12px}.search{width:100%}
 }
