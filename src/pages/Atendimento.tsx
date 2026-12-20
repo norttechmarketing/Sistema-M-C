@@ -1,7 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { sb, FN_URL, callFn } from '../supabase'
+import { sb, callFn } from '../supabase'
 import { dth, initials } from '../util'
 import { Modal } from '../ui'
+const urlCache: Record<string, string> = {}
+function Midia({ m }: { m: any }) {
+  const [url, setUrl] = useState(urlCache[m.media_path] || '')
+  useEffect(() => { if (!url && m.media_path) sb.storage.from('whatsapp').createSignedUrl(m.media_path, 3600).then(({ data }) => { if (data) { urlCache[m.media_path] = data.signedUrl; setUrl(data.signedUrl) } }) }, [m.media_path])
+  if (!m.media_path) return null
+  if (!url) return <div style={{ color: '#667781', fontSize: 12 }}>carregando arquivo…</div>
+  const t = m.media_type
+  if (t === 'image' || t === 'sticker') return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="" style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 6, display: 'block', marginBottom: 4 }} /></a>
+  if (t === 'audio') return <audio controls preload="metadata" src={url} style={{ width: 260, maxWidth: '100%' }} />
+  if (t === 'video') return <video controls preload="metadata" src={url} style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 6 }} />
+  return <a href={url} target="_blank" rel="noreferrer" style={{ display: 'flex', gap: 8, alignItems: 'center', background: 'rgba(0,0,0,.05)', borderRadius: 6, padding: '8px 10px', marginBottom: 4 }}>📄 <b style={{ fontSize: 13 }}>{m.media_name || 'Documento'}</b></a>
+}
+const tipoDe = (mime: string) => mime.startsWith('image/') ? 'image' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('video/') ? 'video' : 'document'
+const REC = typeof MediaRecorder !== 'undefined' ? ['audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) : undefined
+
 export default function Atendimento() {
   const [convs, setConvs] = useState<any[] | null>(null); const [sel, setSel] = useState<any>(null); const [msgs, setMsgs] = useState<any[]>([])
   const [txt, setTxt] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [nova, setNova] = useState(false)
@@ -16,14 +31,32 @@ export default function Atendimento() {
   const selRef = useRef<string | null>(null)
   useEffect(() => { setAi(sel?.ai_suggestion ? { sugestao: sel.ai_suggestion, resumo: sel.leads?.ai_summary, proximo_passo: sel.leads?.ai_next, score: sel.leads?.score } : null); selRef.current = sel?.id || null; if (sel) { loadM(sel.id); if (sel.unread) sb.from('conversations').update({ unread: 0 }).eq('id', sel.id).then(loadC) } }, [sel?.id])
   useEffect(() => { end.current?.scrollIntoView() }, [msgs.length])
-  async function send() {
-    if (!txt.trim() || !sel) return; setBusy(true); setErr('')
-    const { data: s } = await sb.auth.getSession()
-    const r = await fetch(FN_URL + '/whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.session?.access_token }, body: JSON.stringify({ conversation_id: sel.id, body: txt.trim() }) }).catch(() => null)
-    const j = r ? await r.json().catch(() => ({})) : {}
+  async function send(file?: Blob, name?: string) {
+    if ((!txt.trim() && !file) || !sel) return; setBusy(true); setErr('')
+    try {
+      let extra: any = {}
+      if (file) {
+        if (file.size > 100e6) throw new Error('Arquivo acima de 100 MB.')
+        const mime = (file.type || 'application/octet-stream').split(';')[0]
+        const path = `out/${sel.id}/${crypto.randomUUID()}-${(name || 'arquivo').replace(/[^\w.\-]+/g, '_')}`
+        const { error } = await sb.storage.from('whatsapp').upload(path, file, { contentType: mime }); if (error) throw new Error(error.message)
+        extra = { media_path: path, media_type: tipoDe(mime), media_name: name }
+      }
+      await callFn('whatsapp', { conversation_id: sel.id, body: txt.trim(), ...extra })
+      setTxt(''); loadM(sel.id); loadC()
+    } catch (e: any) { setErr(e.message) }
     setBusy(false)
-    if (!r || !r.ok) return setErr(j.error || 'Não foi possível enviar.')
-    setTxt(''); loadM(sel.id); loadC()
+  }
+  const recRef = useRef<MediaRecorder | null>(null); const [rec, setRec] = useState(false)
+  async function gravar() {
+    if (rec) { recRef.current?.stop(); return }
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true }); const chunks: Blob[] = []
+      const mr = new MediaRecorder(st, { mimeType: REC }); recRef.current = mr
+      mr.ondataavailable = e => chunks.push(e.data)
+      mr.onstop = () => { st.getTracks().forEach(t => t.stop()); setRec(false); const type = REC!.split(';')[0]; send(new Blob(chunks, { type }), 'audio.' + (type === 'audio/ogg' ? 'ogg' : 'm4a')) }
+      mr.start(); setRec(true)
+    } catch { setErr('Não foi possível acessar o microfone.') }
   }
   return <>
     <div className={'wa' + (sel ? ' chat' : '')}>
@@ -42,10 +75,12 @@ export default function Atendimento() {
           <div className="row">{ai.score != null && <span className="tag t-g">nota {ai.score}</span>}{ai.sentimento && <span className="tag t-n">{ai.sentimento}</span>}{ai.intencao && <span className="tag t-n">{ai.intencao}</span>}<span className="sp" /><button className="btn o sm" onClick={() => setAi(null)}>fechar</button></div>
           {ai.resumo && <p style={{ marginTop: 6 }}><b>Resumo:</b> {ai.resumo}</p>}{ai.proximo_passo && <p><b>Próximo passo:</b> {ai.proximo_passo}</p>}
           {ai.sugestao && <p style={{ marginTop: 4 }}><b>Sugestão de resposta:</b> “{ai.sugestao}” <button className="btn o sm" onClick={() => setTxt(ai.sugestao)}>Usar</button></p>}</div>}
-        <div className="msgs">{msgs.map(m => <div key={m.id} className={'m ' + m.direction}>{m.body}<small>{dth(m.created_at)}{m.direction === 'out' ? ' · ' + m.status : ''}</small></div>)}<div ref={end} /></div>
+        <div className="msgs">{msgs.map(m => <div key={m.id} className={'m ' + m.direction}><Midia m={m} />{m.body}<small>{dth(m.created_at)}{m.direction === 'out' ? ' · ' + m.status : ''}</small></div>)}<div ref={end} /></div>
         {err && <div className="err" style={{ margin: '0 14px 8px' }}>{err}</div>}
-        <div className="cmp"><input className="inp" placeholder="Digite uma mensagem" value={txt} onChange={e => setTxt(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} />
-          <button className="btn g" disabled={busy || !txt.trim()} onClick={send}>Enviar</button></div></>}</div>
+        <div className="cmp"><label className="btn o" title="Anexar foto, vídeo, áudio ou documento" style={{ width: 40, padding: 0 }}>📎<input type="file" hidden onChange={e => { const f = e.target.files?.[0]; if (f) send(f, f.name); e.target.value = '' }} /></label>
+          <input className="inp" placeholder="Digite uma mensagem" value={txt} onChange={e => setTxt(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} />
+          {!txt.trim() && REC ? <button className={'btn ' + (rec ? 'r' : 'g')} disabled={busy} onClick={gravar} title="Gravar áudio">{rec ? '■ Parar e enviar' : '🎤'}</button>
+            : <button className="btn g" disabled={busy || !txt.trim()} onClick={() => send()}>{busy ? 'Enviando…' : 'Enviar'}</button>}</div></>}</div>
     </div>
     {nova && <NovaConversa close={(c?: any) => { setNova(false); if (c) { loadC(); setSel(c) } }} />}
   </>
