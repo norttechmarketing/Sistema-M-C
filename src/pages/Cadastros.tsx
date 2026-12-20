@@ -2,17 +2,20 @@ import { useState } from 'react'
 import { Crud, Field, Modal } from '../ui'
 import { sb } from '../supabase'
 import { brl, dt, dth, today } from '../util'
+import { Documentos } from '../ui-docs'
 
 const AREAS: [string, string][] = ['Trabalhista', 'Cível', 'Família', 'Previdenciário', 'Empresarial', 'Tributário', 'Criminal', 'Consumidor', 'Outro'].map(a => [a, a])
 const ST: Record<string, string> = { ativo: 't-ok', suspenso: 't-w', sentenciado: 't-bl', arquivado: 't-n', encerrado: 't-n', rascunho: 't-n', enviado: 't-w', assinado: 't-ok', cancelado: 't-b' }
 export const tag = (s: string) => <span className={'tag ' + (ST[s] || 't-n')}>{s}</span>
 
 export function Clientes() {
+  const [doc, setDoc] = useState<any>(null)
   const f: Field[] = [{ k: 'name', label: 'Nome / Razão social', required: true, full: true }, { k: 'doc', label: 'CPF / CNPJ' }, { k: 'phone', label: 'WhatsApp', type: 'tel' },
   { k: 'email', label: 'E-mail', type: 'email' }, { k: 'origin', label: 'Origem', type: 'select', options: [['meta', 'Meta Ads'], ['google', 'Google Ads'], ['indicacao', 'Indicação'], ['site', 'Site'], ['organico', 'Orgânico'], ['outro', 'Outro']] },
   { k: 'address', label: 'Endereço', full: true }, { k: 'notes', label: 'Observações', type: 'textarea' }]
-  return <Crud table="clients" order="name" asc title="cliente" fields={f} searchKeys={['name', 'doc', 'phone', 'email']}
+  return <><Crud table="clients" order="name" asc title="cliente" fields={f} searchKeys={['name', 'doc', 'phone', 'email']} extra={r => <button className="btn o sm" onClick={() => setDoc(r)}>Documentos</button>}
     cols={[{ k: 'name', label: 'Nome', render: r => <b>{r.name}</b> }, { k: 'doc', label: 'CPF/CNPJ' }, { k: 'phone', label: 'WhatsApp' }, { k: 'email', label: 'E-mail' }, { k: 'created_at', label: 'Cadastro', render: r => dt(r.created_at) }]} />
+    {doc && <Documentos clientId={doc.id} title={doc.name} close={() => setDoc(null)} />}</>
 }
 
 function Andamentos({ p, close }: { p: any; close: () => void }) {
@@ -29,7 +32,7 @@ function Andamentos({ p, close }: { p: any; close: () => void }) {
 }
 
 export function Processos() {
-  const [and, setAnd] = useState<any>(null)
+  const [and, setAnd] = useState<any>(null); const [doc, setDoc] = useState<any>(null)
   const f: Field[] = [{ k: 'number', label: 'Número do processo' }, { k: 'client_id', label: 'Cliente', type: 'ref', ref: 'clients' }, { k: 'area', label: 'Área', type: 'select', options: AREAS },
   { k: 'court', label: 'Vara / Tribunal' }, { k: 'opposing_party', label: 'Parte contrária' }, { k: 'status', label: 'Situação', type: 'select', options: Object.keys(ST).slice(0, 5).map(s => [s, s]) },
   { k: 'value', label: 'Valor da causa (R$)', type: 'number' }, { k: 'next_deadline', label: 'Próximo prazo', type: 'date' }, { k: 'responsible', label: 'Responsável', type: 'ref', ref: 'profiles' }, { k: 'notes', label: 'Observações', type: 'textarea' }]
@@ -38,7 +41,8 @@ export function Processos() {
       cols={[{ k: 'number', label: 'Processo', render: r => <b>{r.number || '—'}</b> }, { k: 'c', label: 'Cliente', render: r => r.clients?.name || '—' }, { k: 'area', label: 'Área' },
       { k: 'status', label: 'Situação', render: r => tag(r.status) }, { k: 'next_deadline', label: 'Próximo prazo', render: r => r.next_deadline ? <span className={'tag ' + (new Date(r.next_deadline) < new Date(Date.now() + 3 * 864e5) ? 't-b' : 't-n')}>{dt(r.next_deadline)}</span> : '—' },
       { k: 'p', label: 'Responsável', render: r => r.profiles?.name || '—' }]}
-      extra={r => <button className="btn o sm" onClick={() => setAnd(r)}>Andamentos</button>} />
+      extra={r => <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}><button className="btn o sm" onClick={() => setAnd(r)}>Andamentos</button><button className="btn o sm" onClick={() => setDoc(r)}>Documentos</button></div>} />
+    {doc && <Documentos processId={doc.id} title={doc.number || 'processo'} close={() => setDoc(null)} />}
     {and && <Andamentos p={and} close={() => setAnd(null)} />}
   </>
 }

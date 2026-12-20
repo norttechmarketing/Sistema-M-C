@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { sb } from '../supabase'
 import { brl, dt, dth, today } from '../util'
 const STAGES = [['novo', 'Novos'], ['qualificado', 'Qualificados'], ['consulta', 'Consulta'], ['proposta', 'Proposta'], ['fechado', 'Fechados']]
-export default function Dashboard() {
+import { can } from '../supabase'
+export default function Dashboard({ me }: { me: { role: string } }) {
+  const fin = can(me.role, 'fin')
   const [d, setD] = useState<any>(null)
   useEffect(() => { (async () => {
     const m0 = today().slice(0, 7) + '-01'
@@ -25,8 +27,8 @@ export default function Dashboard() {
       <div className="kpi"><small>Leads no mês</small><b>{d.l.length}</b></div>
       <div className="kpi"><small>Qualificados ou além</small><b>{d.l.filter((x: any) => !['novo', 'perdido'].includes(x.stage)).length}</b></div>
       <div className="kpi"><small>Contratos fechados</small><b>{cnt('fechado')}</b></div>
-      <div className="kpi"><small>Recebido no mês</small><b>{brl(rec)}</b></div>
-      <div className="kpi"><small>A receber</small><b>{brl(aRec)}</b></div>
+      {fin && <div className="kpi"><small>Recebido no mês</small><b>{brl(rec)}</b></div>}
+      {fin && <div className="kpi"><small>A receber</small><b>{brl(aRec)}</b></div>}
     </div>
     <div className="grid2">
       <div className="card"><h3>Funil do mês <small>leads criados neste mês</small></h3>

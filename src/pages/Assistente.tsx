@@ -8,13 +8,19 @@ export default function Assistente() {
   const [kind, setKind] = useState('peticao_inicial'); const [client, setClient] = useState(''); const [proc, setProc] = useState('')
   const [prompt, setPrompt] = useState(''); const [out, setOut] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const [clients, setClients] = useState<[string, string][]>([]); const [procs, setProcs] = useState<[string, string][]>([]); const [recent, setRecent] = useState<any[]>([]); const [docId, setDocId] = useState<string | null>(null)
+  const [docs, setDocs] = useState<any[]>([]); const [selDocs, setSelDocs] = useState<string[]>([])
   const loadR = () => sb.from('ai_documents').select('id,title,kind,content,created_at').order('created_at', { ascending: false }).limit(15).then(({ data }) => setRecent(data || []))
   useEffect(() => { loadRef('clients', true).then(setClients); loadRef('processes', true).then(setProcs); loadR() }, [])
+  useEffect(() => {
+    setSelDocs([]); if (!client && !proc) { setDocs([]); return }
+    const f = [client && `client_id.eq.${client}`, proc && `process_id.eq.${proc}`].filter(Boolean).join(',')
+    sb.from('documents').select('id,name,mime').or(f).order('created_at', { ascending: false }).limit(50).then(({ data }) => setDocs(data || []))
+  }, [client, proc])
   async function run() {
     setBusy(true); setErr(''); setOut('')
     const { data: s } = await sb.auth.getSession()
     const r = await fetch(FN_URL + '/assistente', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.session?.access_token },
-      body: JSON.stringify({ kind, client_id: client || null, process_id: proc || null, prompt, previous: out || undefined }) }).catch(() => null)
+      body: JSON.stringify({ kind, client_id: client || null, process_id: proc || null, prompt, previous: out || undefined, document_ids: selDocs }) }).catch(() => null)
     const j = r ? await r.json().catch(() => ({})) : {}
     setBusy(false)
     if (!r || !r.ok) return setErr(j.error || 'Falha ao falar com a IA.')
@@ -31,6 +37,8 @@ export default function Assistente() {
       <div className="card"><div className="form">
         <div className="fld"><label>Cliente (a IA usa a ficha e as conversas)</label><select className="inp" value={client} onChange={e => setClient(e.target.value)}><option value="">—</option>{clients.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></div>
         <div className="fld"><label>Processo (a IA usa dados e andamentos)</label><select className="inp" value={proc} onChange={e => setProc(e.target.value)}><option value="">—</option>{procs.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></div>
+        {docs.length > 0 && <div className="fld full"><label>Documentos para a IA ler (até 5)</label><div className="row">{docs.map(d => <label key={d.id} className={'tag ' + (selDocs.includes(d.id) ? 't-g' : 't-n')} style={{ cursor: 'pointer' }}>
+          <input type="checkbox" hidden checked={selDocs.includes(d.id)} onChange={e => setSelDocs(x => e.target.checked ? [...x, d.id].slice(0, 5) : x.filter(i => i !== d.id))} />{selDocs.includes(d.id) ? '✓ ' : ''}{d.name}</label>)}</div></div>}
         <div className="fld full"><label>{out ? 'Peça ajustes no texto atual' : 'Descreva o que precisa'}</label><textarea className="inp" value={prompt} onChange={e => setPrompt(e.target.value)}
           placeholder={out ? 'Ex.: inclua pedido de danos morais; resuma em 1 página' : 'Ex.: inicial de rescisão indireta por falta de depósito de FGTS desde março; pedidos: FGTS + 40%, aviso prévio, férias e 13º proporcionais.'} /></div></div>
         {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}

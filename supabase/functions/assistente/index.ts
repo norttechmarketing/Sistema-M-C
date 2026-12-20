@@ -32,12 +32,29 @@ Deno.serve(async req => {
     const { data: ev } = await db.from('process_events').select('date,description').eq('process_id', b.process_id).order('date').limit(60)
     if (p) ctx += `\n## Processo\n${JSON.stringify(p)}\n## Andamentos\n` + (ev || []).map(e => `${e.date}: ${e.description}`).join('\n')
   }
+  // documentos anexados (PDF/imagem/texto) lidos pela IA
+  const blocks: any[] = []
+  const ids: string[] = Array.isArray(b.document_ids) ? b.document_ids.slice(0, 5) : []
+  if (ids.length) {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const { data: docs } = await db.from('documents').select('id,name,path,mime,size').in('id', ids)
+    for (const d of docs || []) {
+      if ((d.size || 0) > 20e6) continue
+      const { data: f } = await admin.storage.from('documentos').download(d.path); if (!f) continue
+      const buf = new Uint8Array(await f.arrayBuffer())
+      let bin = ''; for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768))
+      const mime = d.mime || ''
+      if (mime === 'application/pdf') blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: btoa(bin) }, title: d.name })
+      else if (/^image\/(png|jpeg|gif|webp)$/.test(mime)) blocks.push({ type: 'text', text: `Imagem anexada: ${d.name}` }, { type: 'image', source: { type: 'base64', media_type: mime, data: btoa(bin) } })
+      else if (mime.startsWith('text/')) blocks.push({ type: 'text', text: `Documento ${d.name}:\n` + new TextDecoder().decode(buf).slice(0, 100000) })
+    }
+  }
   const system = `Você é assistente jurídico do escritório MC Advogados (Joinville/SC), escrevendo em português do Brasil, com linguagem técnica e formal.
 Tarefa: redigir ${KIND[kind]}.
 Regras: use apenas os fatos fornecidos; onde faltar dado, deixe marcador [●] ou [DADO A CONFIRMAR] em vez de inventar. Não invente números de processo, julgados, súmulas ou citações: cite apenas dispositivos legais que você tenha segurança e sinalize "[conferir jurisprudência atualizada]" quando sugerir pesquisa. Ao final, liste em "Pontos para revisão do advogado" o que precisa ser conferido. Texto puro, sem markdown.`
   const messages: any[] = []
   if (b.previous) messages.push({ role: 'user', content: 'Gere o documento.' }, { role: 'assistant', content: String(b.previous).slice(0, 60000) })
-  messages.push({ role: 'user', content: (ctx ? `Dados do sistema:${ctx}\n\n` : '') + (b.previous ? 'Ajuste o documento acima: ' : 'Pedido: ') + prompt })
+  messages.push({ role: 'user', content: [...blocks, { type: 'text', text: (ctx ? `Dados do sistema:${ctx}\n\n` : '') + (b.previous ? 'Ajuste o documento acima: ' : 'Pedido: ') + prompt }] })
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: Deno.env.get('AI_MODEL') || 'claude-sonnet-5-5', max_tokens: 8000, system, messages }) })
   const j = await r.json().catch(() => ({}))
