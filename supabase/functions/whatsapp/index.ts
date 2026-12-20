@@ -73,7 +73,7 @@ Deno.serve(async req => {
       let { data: c } = await admin.from('conversations').select('id,lead_id,unread').eq('phone', phone).maybeSingle()
       if (!c) {
         const ref = m.referral // anúncio clique-para-WhatsApp da Meta
-        const { data: lead } = await admin.from('leads').insert({ name: name || phone, phone, origin: ref ? 'meta' : 'outro', fbclid: ref?.ctwa_clid || null, notes: ref ? `Anúncio: ${ref.headline || ref.source_id || ''}` : null }).select('id').single()
+        const { data: lead } = await admin.from('leads').insert({ name: name || phone, phone, origin: ref ? 'meta' : 'outro', fbclid: ref?.ctwa_clid || null, ad_id: ref?.source_type === 'ad' ? ref.source_id : null, ad_headline: ref?.headline || null, ad_source_url: ref?.source_url || null, notes: ref ? `Anúncio: ${ref.headline || ref.source_id || ''}` : null }).select('id').single()
         const ins = await admin.from('conversations').insert({ phone, name, lead_id: lead?.id }).select('id,lead_id,unread').single(); c = ins.data
       }
       if (!c) continue

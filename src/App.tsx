@@ -6,6 +6,7 @@ import Login, { NovaSenha } from './pages/Login'
 import { can } from './supabase'
 import Sino from './Sino'
 import SalaCliente from './pages/SalaCliente'
+const Agencia = lazy(() => import('./agencia/Agencia'))
 
 const P = {
   dash: lazy(() => import('./pages/Dashboard')), chat: lazy(() => import('./pages/Atendimento')), funil: lazy(() => import('./pages/Funil')),
@@ -23,6 +24,7 @@ export type Profile = { id: string; name: string; email: string; role: string; a
 
 export default function App() {
   if (location.pathname.startsWith('/sala/')) return <SalaCliente room={location.pathname.split('/')[2] || ''} />
+  if (location.pathname.startsWith('/agencia')) return <Suspense fallback={null}><Agencia /></Suspense>
   return <Sistema />
 }
 function Sistema() {
@@ -42,6 +44,7 @@ function Sistema() {
 
   if (session === undefined || (session && me === undefined)) return <div className="empty">Carregando…</div>
   if (!session) return <Login />
+  if (me?.role === 'agencia') { location.replace('/agencia'); return null }
   if (recovery) return <NovaSenha done={() => setRecovery(false)} />
   if (!me || !me.active) return <div className="login"><div className="l"><img src="/img/mc.png" alt="" /><h1>Acesso aguardando liberação</h1>
     <p>Sua conta foi criada. Peça ao administrador do escritório para liberar o acesso em Configurações → Equipe.</p>

@@ -43,7 +43,7 @@ function IaAtendimento() {
 const ROLES = [['admin', 'Administrador'], ['advogado', 'Advogado'], ['atendente', 'Atendente'], ['financeiro', 'Financeiro']]
 export default function Config({ me }: { me: Profile }) {
   const [team, setTeam] = useState<any[]>([]); const [err, setErr] = useState('')
-  const load = () => sb.from('profiles').select('*').order('created_at').then(({ data }) => setTeam(data || []))
+  const load = () => sb.from('profiles').select('*').neq('role', 'agencia').order('created_at').then(({ data }) => setTeam(data || []))
   useEffect(() => { load() }, [])
   const admin = me.role === 'admin'
   async function up(id: string, v: any) { const { error } = await sb.from('profiles').update(v).eq('id', id); if (error) setErr(error.message); load() }
