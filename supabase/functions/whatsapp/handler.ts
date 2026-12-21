@@ -1,7 +1,7 @@
 // WhatsApp Business (Cloud API oficial da Meta): webhook de recebimento, envio pelo sistema e pré-atendimento por IA.
 // Segredos: WA_TOKEN, WA_PHONE_ID, WA_VERIFY_TOKEN, WA_APP_SECRET; IA: ANTHROPIC_API_KEY, OPENAI_API_KEY (áudio).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { sendText, sendMedia, waDownload, provider } from './wa.ts'
+import { sendText, sendMedia, waDownload, provider, loadCfg } from './wa.ts'
 import { zapiWebhook } from './zapi.ts'
 import { atender } from './sdr.ts'
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
@@ -27,6 +27,7 @@ async function baixarMidia(id: string, path: string) {
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  await loadCfg(admin)
   const u = new URL(req.url)
   if (req.method === 'GET') {
     if (u.searchParams.get('hub.mode') === 'subscribe' && u.searchParams.get('hub.verify_token') === Deno.env.get('WA_VERIFY_TOKEN')) return new Response(u.searchParams.get('hub.challenge') || '')
