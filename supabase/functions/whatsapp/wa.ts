@@ -33,11 +33,27 @@ async function zapi(path: string, body: any) {
 }
 const b64 = (bytes: ArrayBuffer) => { const u = new Uint8Array(bytes); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s) }
 
+// Z-API Omni (painel novo): https://api.omni.z-api.io/v1/channels/{canal}/messages com a Secret Key (sk_...) como Bearer
+const isOmni = () => env('ZAPI_CLIENT_TOKEN').startsWith('sk_')
+async function omni(content: any, phone: string) {
+  const r = await fetch(`https://api.omni.z-api.io/v1/channels/${env('ZAPI_INSTANCE')}/messages`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: ['Bearer', env('ZAPI_CLIENT_TOKEN')].join(' ') },
+    body: JSON.stringify({ recipient: { identifier: phone }, content }) })
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j?.message || j?.error?.message || j?.error || String(r.status))
+  return j.messageId as string
+}
+
 export async function sendText(phone: string, text: string) {
+  if (provider() === 'zapi' && isOmni()) return omni({ type: 'TEXT', body: { message: text } }, phone)
   if (provider() === 'zapi') return zapi('send-text', { phone, message: text })
   return metaSend({ to: phone, type: 'text', text: { body: text } })
 }
 export async function sendMedia(phone: string, type: string, bytes: ArrayBuffer, mime: string, name: string, caption = '') {
+  if (provider() === 'zapi' && isOmni()) {
+    const ext = (name.includes('.') ? name.split('.').pop()! : (mime.split('/')[1] || 'bin')).toLowerCase()
+    const T: Record<string, string> = { image: 'IMAGE', audio: 'AUDIO', video: 'VIDEO', sticker: 'STICKER', document: 'DOCUMENT' }
+    return omni({ type: T[type] || 'DOCUMENT', attachments: [{ url: `data:${mime};base64,${b64(bytes)}`, name: name.replace(/\.[^.]+$/, ''), extension: ext, ...(caption && type !== 'audio' ? { caption } : {}) }] }, phone)
+  }
   if (provider() === 'zapi') {
     const data = `data:${mime};base64,${b64(bytes)}`
     if (type === 'image') return zapi('send-image', { phone, image: data, caption })
