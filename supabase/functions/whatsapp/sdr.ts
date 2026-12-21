@@ -121,7 +121,7 @@ Dados atuais do lead: ${JSON.stringify({ nome: lead.name, email: lead.email, are
   let text = ''
   for (let i = 0; i < 6; i++) {
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: Deno.env.get('AI_MODEL') || 'claude-sonnet-5-5', max_tokens: 1000, system, tools: TOOLS, messages }) })
+      body: JSON.stringify({ model: cfg.modelo || 'claude-haiku-5-5', max_tokens: 1000, system, tools: TOOLS, messages }) })
     const j = await r.json().catch(() => ({})); if (!r.ok) { console.error('IA', j); return }
     messages.push({ role: 'assistant', content: j.content })
     const uses = (j.content || []).filter((c: any) => c.type === 'tool_use')
