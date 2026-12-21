@@ -1,5 +1,5 @@
 // Pré-atendimento por IA: conversa, cadastra, qualifica e agenda a consulta com sala de reunião.
-import { waSend, waUpload } from './wa.ts'
+import { sendText, sendMedia } from './wa.ts'
 const TZ = '-03:00'
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -144,12 +144,12 @@ Dados atuais do lead: ${JSON.stringify({ nome: lead.name, email: lead.email, are
       if (tts.ok) {
         const bytes = await tts.arrayBuffer(); const path = `out/${convId}/${crypto.randomUUID()}-ia.ogg`
         await admin.storage.from('whatsapp').upload(path, bytes, { contentType: 'audio/ogg' })
-        const id = await waUpload(bytes, 'audio/ogg', 'audio.ogg'); const wa = await waSend({ to: conv.phone, type: 'audio', audio: { id } })
+        const wa = await sendMedia(conv.phone, 'audio', bytes, 'audio/ogg', 'audio.ogg')
         await admin.from('messages').insert({ conversation_id: convId, direction: 'out', body: '', transcript: text, wa_id: wa, status: 'enviada', by_ai: true, media_path: path, media_type: 'audio', media_mime: 'audio/ogg' })
         return
       }
     } catch (e) { console.error('voz', e) }
   }
-  const wa = await waSend({ to: conv.phone, type: 'text', text: { body: text } })
+  const wa = await sendText(conv.phone, text)
   await admin.from('messages').insert({ conversation_id: convId, direction: 'out', body: text, wa_id: wa, status: 'enviada', by_ai: true })
 }

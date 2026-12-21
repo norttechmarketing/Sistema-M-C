@@ -1,21 +1,51 @@
-// Utilitários da API oficial do WhatsApp (Cloud API da Meta)
+// Envio/recebimento de WhatsApp: API oficial da Meta (Cloud API) ou Z-API.
+// Meta: WA_TOKEN, WA_PHONE_ID. Z-API: ZAPI_INSTANCE, ZAPI_TOKEN, ZAPI_CLIENT_TOKEN. Se a Z-API estiver configurada, ela é usada.
 export const GRAPH = 'https://graph.facebook.com/v21.0'
-const auth = () => ({ Authorization: ['Bearer', Deno.env.get('WA_TOKEN') || ''].join(' ') })
-export async function waSend(payload: any) {
-  const r = await fetch(`${GRAPH}/${Deno.env.get('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }) })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(j?.error?.message || String(r.status))
+const env = (k: string) => Deno.env.get(k) || ''
+export const provider = () => env('ZAPI_INSTANCE') && env('ZAPI_TOKEN') ? 'zapi' : env('WA_TOKEN') && env('WA_PHONE_ID') ? 'meta' : null
+const metaAuth = () => ({ Authorization: ['Bearer', env('WA_TOKEN')].join(' ') })
+
+async function metaSend(payload: any) {
+  const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { ...metaAuth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }) })
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j?.error?.message || String(r.status))
   return j.messages?.[0]?.id as string
 }
-export async function waUpload(bytes: ArrayBuffer, mime: string, name: string) {
+async function metaUpload(bytes: ArrayBuffer, mime: string, name: string) {
   const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', mime); fd.append('file', new Blob([bytes], { type: mime }), name)
-  const r = await fetch(`${GRAPH}/${Deno.env.get('WA_PHONE_ID')}/media`, { method: 'POST', headers: auth(), body: fd })
+  const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/media`, { method: 'POST', headers: metaAuth(), body: fd })
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.id) throw new Error(j?.error?.message || String(r.status))
   return j.id as string
 }
 export async function waDownload(id: string) {
-  const meta = await fetch(`${GRAPH}/${id}`, { headers: auth() }).then(r => r.json()).catch(() => null)
+  const meta = await fetch(`${GRAPH}/${id}`, { headers: metaAuth() }).then(r => r.json()).catch(() => null)
   if (!meta?.url) return null
-  const bin = await fetch(meta.url, { headers: auth() }); if (!bin.ok) return null
+  const bin = await fetch(meta.url, { headers: metaAuth() }); if (!bin.ok) return null
   return { bytes: await bin.arrayBuffer(), mime: (meta.mime_type || bin.headers.get('content-type') || 'application/octet-stream').split(';')[0] as string }
+}
+
+async function zapi(path: string, body: any) {
+  const r = await fetch(`https://api.z-api.io/instances/${env('ZAPI_INSTANCE')}/token/${env('ZAPI_TOKEN')}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(env('ZAPI_CLIENT_TOKEN') && { 'Client-Token': env('ZAPI_CLIENT_TOKEN') }) }, body: JSON.stringify(body) })
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j?.error || j?.message || String(r.status))
+  return (j.messageId || j.id || j.zaapId) as string
+}
+const b64 = (bytes: ArrayBuffer) => { const u = new Uint8Array(bytes); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s) }
+
+export async function sendText(phone: string, text: string) {
+  if (provider() === 'zapi') return zapi('send-text', { phone, message: text })
+  return metaSend({ to: phone, type: 'text', text: { body: text } })
+}
+export async function sendMedia(phone: string, type: string, bytes: ArrayBuffer, mime: string, name: string, caption = '') {
+  if (provider() === 'zapi') {
+    const data = `data:${mime};base64,${b64(bytes)}`
+    if (type === 'image') return zapi('send-image', { phone, image: data, caption })
+    if (type === 'audio') return zapi('send-audio', { phone, audio: data, waveform: true })
+    if (type === 'video') return zapi('send-video', { phone, video: data, caption })
+    if (type === 'sticker') return zapi('send-sticker', { phone, sticker: data })
+    const ext = (name.split('.').pop() || 'pdf').toLowerCase()
+    return zapi(`send-document/${ext}`, { phone, document: data, fileName: name, caption })
+  }
+  const obj: any = { id: await metaUpload(bytes, mime, name) }
+  if (caption && type !== 'audio' && type !== 'sticker') obj.caption = caption.slice(0, 1024)
+  if (type === 'document') obj.filename = name
+  return metaSend({ to: phone, type, [type]: obj })
 }
