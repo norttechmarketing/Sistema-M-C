@@ -9,10 +9,11 @@ function Midia({ m }: { m: any }) {
   if (!m.media_path) return null
   if (!url) return <div style={{ color: '#667781', fontSize: 12 }}>carregando arquivo…</div>
   const t = m.media_type
-  if (t === 'image' || t === 'sticker') return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="" style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 6, display: 'block', marginBottom: 4 }} /></a>
-  if (t === 'audio') return <audio controls preload="metadata" src={url} style={{ width: 260, maxWidth: '100%' }} />
-  if (t === 'video') return <video controls preload="metadata" src={url} style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 6 }} />
-  return <a href={url} target="_blank" rel="noreferrer" style={{ display: 'flex', gap: 8, alignItems: 'center', background: 'rgba(0,0,0,.05)', borderRadius: 6, padding: '8px 10px', marginBottom: 4 }}>📄 <b style={{ fontSize: 13 }}>{m.media_name || 'Documento'}</b></a>
+  if (t === 'sticker') return <img src={url} alt="figurinha" style={{ width: 150, height: 150, objectFit: 'contain', display: 'block' }} />
+  if (t === 'image') return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="" style={{ width: '100%', maxWidth: 330, maxHeight: 340, objectFit: 'cover', borderRadius: 6, display: 'block' }} /></a>
+  if (t === 'audio') return <audio controls preload="metadata" src={url} style={{ width: 280, maxWidth: '100%', height: 40 }} />
+  if (t === 'video') return <video controls preload="metadata" src={url} style={{ width: '100%', maxWidth: 330, maxHeight: 340, borderRadius: 6, display: 'block', background: '#000' }} />
+  return <a href={url} target="_blank" rel="noreferrer" className="doc-att"><span className="doc-ic">{(m.media_name || '').split('.').pop()?.slice(0, 4).toUpperCase() || 'DOC'}</span><span style={{ flex: 1, minWidth: 0 }}><b>{m.media_name || 'Documento'}</b><small>{(m.media_mime || '').split('/')[1] || 'arquivo'}</small></span><span style={{ fontSize: 18 }}>⤓</span></a>
 }
 const tipoDe = (mime: string) => mime.startsWith('image/') ? 'image' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('video/') ? 'video' : 'document'
 const REC = typeof MediaRecorder !== 'undefined' ? ['audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) : undefined
@@ -38,6 +39,9 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
   const [txt, setTxt] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [nova, setNova] = useState(false)
   const [painel, setPainel] = useState(() => { try { return localStorage.getItem('mc_painel') !== '0' } catch { return true } })
   const togglePainel = () => setPainel(v => { try { localStorage.setItem('mc_painel', v ? '0' : '1') } catch { } return !v })
+  const [menu, setMenu] = useState<any>(null); const [resp, setResp] = useState<any>(null); const [enc, setEnc] = useState<any>(null); const [info, setInfo] = useState<any>(null)
+  useEffect(() => { const f = () => setMenu(null); addEventListener('click', f); addEventListener('scroll', f, true); return () => { removeEventListener('click', f); removeEventListener('scroll', f, true) } }, [])
+  const abrirMenu = (e: React.MouseEvent, tipo: string, item: any) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: Math.min(e.clientX, innerWidth - 240), y: Math.min(e.clientY, innerHeight - 320), tipo, item }) }
   const [filtro, setFiltro] = useState('tudo'); const [q, setQ] = useState(''); const [equipe, setEquipe] = useState<any[]>([]); const [rapidas, setRapidas] = useState<string[][]>(RAPIDAS_PADRAO)
   const end = useRef<HTMLDivElement>(null); const [ai, setAi] = useState<any>(null); const [aiBusy, setAiBusy] = useState(false); const inp = useRef<HTMLInputElement>(null)
   const loadC = () => sb.from('conversations').select('*,leads(id,name,stage,score,ai_summary,ai_next,ai_intent,origin,area,value,campaign_name,ad_name,client_id),profiles(name)').order('last_message_at', { ascending: false }).limit(300).then(({ data }) => { setConvs(data || []); setSel((s: any) => s ? (data || []).find((c: any) => c.id === s.id) || s : s) })
@@ -68,7 +72,8 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
         const { error } = await sb.storage.from('whatsapp').upload(path, file, { contentType: mime }); if (error) throw new Error(error.message)
         extra = { media_path: path, media_type: tipoDe(mime), media_name: name }
       }
-      await callFn('whatsapp', { conversation_id: sel.id, body: txt.trim(), ...extra })
+      await callFn('whatsapp', { conversation_id: sel.id, body: txt.trim(), ...extra, ...(resp && !file ? { reply_to: resp.id } : {}) })
+      setResp(null)
       if (!sel.assigned_to) await sb.from('conversations').update({ assigned_to: me.id }).eq('id', sel.id)
       setTxt(''); loadM(sel.id); loadC()
     } catch (e: any) { setErr(e.message) }
@@ -86,10 +91,13 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
     } catch { setErr('Não foi possível acessar o microfone.') }
   }
   async function analisar() { setAiBusy(true); setErr(''); try { setAi(await callFn('analise', { conversation_id: sel.id })); loadC() } catch (e: any) { setErr(e.message) } setAiBusy(false) }
+  const upConv = async (c: any, v: any) => { await sb.from('conversations').update(v).eq('id', c.id); loadC() }
+  const upMsg = async (m: any, v: any) => { await sb.from('messages').update(v).eq('id', m.id); if (sel) loadM(sel.id) }
+  const baixar = async (m: any) => { const { data } = await sb.storage.from('whatsapp').createSignedUrl(m.media_path, 300, { download: m.media_name || true }); if (data) location.href = data.signedUrl }
   const upLead = async (v: any) => { if (!sel?.leads?.id) return; const { error } = await sb.from('leads').update(v).eq('id', sel.leads.id); if (error) setErr(error.message); loadC() }
 
-  const lista = (convs || []).filter(c => filtro === 'naolidas' ? c.unread > 0 : filtro === 'minhas' ? c.assigned_to === me.id : filtro === 'sem' ? !c.assigned_to : true)
-    .filter(c => !q || [c.name, c.phone, c.leads?.name].some(v => String(v || '').toLowerCase().includes(q.toLowerCase())))
+  const lista = (convs || []).filter(c => filtro === 'arq' ? c.archived : !c.archived).filter(c => filtro === 'naolidas' ? c.unread > 0 || c.marked_unread : filtro === 'minhas' ? c.assigned_to === me.id : filtro === 'sem' ? !c.assigned_to : true)
+    .filter(c => !q || [c.name, c.phone, c.leads?.name].some(v => String(v || '').toLowerCase().includes(q.toLowerCase()))).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   const naoLidas = (convs || []).reduce((a, c) => a + (c.unread ? 1 : 0), 0)
   const L = sel?.leads; const st = STG[L?.stage] || STG.novo
   const sugRapidas = txt.startsWith('/') ? rapidas.filter(([k]) => k.startsWith(txt.slice(1).toLowerCase())) : []
@@ -101,14 +109,14 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
         <div className="wl-h"><div className="av" style={{ background: cor(me.name) }}>{initials(me.name)}</div><span className="sp" />
           <button className="ico" title="Nova conversa" onClick={() => setNova(true)}>＋</button></div>
         <div className="wl-s"><input placeholder="Pesquisar ou começar uma nova conversa" value={q} onChange={e => setQ(e.target.value)} /></div>
-        <div className="wl-f">{[['tudo', 'Tudo'], ['naolidas', `Não lidas${naoLidas ? ` (${naoLidas})` : ''}`], ['minhas', 'Minhas'], ['sem', 'Sem atendente']].map(([k, n]) =>
+        <div className="wl-f">{[['tudo', 'Tudo'], ['naolidas', `Não lidas${naoLidas ? ` (${naoLidas})` : ''}`], ['minhas', 'Minhas'], ['sem', 'Sem atendente'], ['arq', 'Arquivadas']].map(([k, n]) =>
           <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{n}</button>)}</div>
         <div className="wl-l">{!convs ? <div className="empty">Carregando…</div> : !lista.length ? <div className="empty">Nenhuma conversa.</div> :
           lista.map(c => { const s = STG[c.leads?.stage]; const nm = c.name || c.leads?.name || fone(c.phone)
-            return <div key={c.id} className={'wc' + (sel?.id === c.id ? ' on' : '')} onClick={() => setSel(c)}>
+            return <div key={c.id} className={'wc' + (sel?.id === c.id ? ' on' : '')} onClick={() => { setSel(c); if (c.marked_unread) upConv(c, { marked_unread: false }) }} onContextMenu={e => abrirMenu(e, 'conv', c)}>
               <div className="av" style={{ width: 46, height: 46, background: cor(nm), fontSize: 15 }}>{initials(nm)}</div>
-              <div className="x"><div className="l1"><b>{nm}</b><small className={c.unread ? 'nw' : ''}>{hora(c.last_message_at)}</small></div>
-                <div className="l2"><span>{c.last_direction === 'out' ? '✓✓ ' : ''}{c.ai_paused ? '' : '✦ IA · '}{c.leads?.area || fone(c.phone)}</span>{c.unread ? <i className="bd">{c.unread}</i> : null}</div>
+              <div className="x"><div className="l1"><b>{nm}</b><small className={c.unread || c.marked_unread ? 'nw' : ''}>{hora(c.last_message_at)}</small></div>
+                <div className="l2"><span>{c.last_direction === 'out' ? '✓✓ ' : ''}{c.ai_paused ? '' : '✦ IA · '}{c.leads?.area || fone(c.phone)}</span><span style={{ display: 'flex', gap: 4, alignItems: 'center', flex: 'none' }}>{c.pinned && <span title="Fixada" style={{ fontSize: 12 }}>📌</span>}{c.unread ? <i className="bd">{c.unread}</i> : c.marked_unread ? <i className="bd" style={{ minWidth: 12, height: 12, padding: 0 }} /> : null}</span></div>
                 <div className="l3">{s && <span className={'tag ' + s[1]}>{s[0]}</span>}<small>· {c.profiles?.name || 'Sem atendente'}</small></div></div></div> })}</div>
       </div>
 
@@ -121,20 +129,27 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
           <button className={'btn sm ' + (painel ? '' : 'o')} title={painel ? 'Esconder dados do caso' : 'Mostrar dados do caso'} onClick={togglePainel}>{painel ? 'Ocultar painel ›' : '‹ Dados do caso'}</button></div>
         <div className="msgs">
           {L?.ad_name || L?.campaign_name ? <div className="sys">⚙ Contato iniciado pelo anúncio “{L.ad_name || L.campaign_name}”</div> : L?.origin && L.origin !== 'outro' ? <div className="sys">⚙ Origem: {ORIG[L.origin]}</div> : null}
-          {msgs.map(m => { const d = dia(m.created_at); const sep = d !== ultimoDia; ultimoDia = d
+          {msgs.filter(m => !m.hidden).map(m => { const d = dia(m.created_at); const sep = d !== ultimoDia; ultimoDia = d
+            const q = m.reply_to ? msgs.find(x => x.id === m.reply_to) : null
+            const cls = m.media_type === 'sticker' && !m.body ? ' sticker' : (m.media_type === 'image' || m.media_type === 'video') ? ' media' : ''
             return <Fragment key={m.id}>{sep && <div className="day">{d}</div>}
-              <div className={'m ' + m.direction}>{m.direction === 'out' && <b className="who">{m.by_ai ? '✦ IA' : m.profiles?.name || 'Equipe'}</b>}<Midia m={m} />{m.body}
+              <div id={'m-' + m.id} className={'m ' + m.direction + cls} onContextMenu={e => abrirMenu(e, 'msg', m)}>
+                <button className="m-arrow" aria-label="Opções da mensagem" onClick={e => abrirMenu(e, 'msg', m)}>⌄</button>
+                {m.direction === 'out' && cls !== ' sticker' && <b className="who">{m.by_ai ? '✦ IA' : m.profiles?.name || 'Equipe'}</b>}
+                {q && <div className="quote" onClick={() => document.getElementById('m-' + q.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><b>{q.direction === 'in' ? (sel.name || 'Contato') : 'Você'}</b><span>{q.body || (q.media_type ? '📎 ' + ({ image: 'Foto', audio: 'Áudio', video: 'Vídeo', sticker: 'Figurinha', document: q.media_name || 'Documento' } as any)[q.media_type] : '')}</span></div>}
+                <Midia m={m} />{m.body && <span className="txt">{m.body}</span>}
                 {m.transcript && <i style={{ display: 'block', fontSize: 12.5, color: '#54656f', marginTop: 4 }}>“{m.transcript}”</i>}
-                <small>{new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}{m.direction === 'out' && <span style={{ color: m.status === 'read' ? '#53bdeb' : '#8696a0' }}> {m.status === 'enviada' || m.status === 'sent' ? '✓' : '✓✓'}</span>}</small></div></Fragment> })}
+                <small className="meta">{m.starred && '★ '}{new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}{m.direction === 'out' && <span style={{ color: m.status === 'read' ? '#53bdeb' : '#8696a0' }}> {m.status === 'enviada' || m.status === 'sent' ? '✓' : '✓✓'}</span>}</small></div></Fragment> })}
           <div ref={end} /></div>
         {err && <div className="err" style={{ margin: '0 14px 8px' }}>{err}</div>}
         {ai?.sugestao && <div className="sug"><span style={{ color: 'var(--gd)', fontSize: 18 }}>✦</span><div style={{ flex: 1 }}><b>Sugestão da IA</b><p>“{ai.sugestao}”</p>
           <div className="row" style={{ gap: 8, marginTop: 6 }}><button className="chip g" onClick={() => setTxt(ai.sugestao)}>Usar resposta</button><button className="chip" onClick={() => { setTxt(ai.sugestao); setTimeout(() => inp.current?.focus(), 0) }}>Editar</button></div></div></div>}
+        {resp && <div className="reply-bar"><div className="quote" style={{ flex: 1, margin: 0 }}><b>{resp.direction === 'in' ? (sel.name || 'Contato') : 'Você'}</b><span>{resp.body || '📎 mídia'}</span></div><button className="ico" onClick={() => setResp(null)} aria-label="Cancelar resposta">✕</button></div>}
         <div className="qr">{(sugRapidas.length ? sugRapidas : rapidas).slice(0, 6).map(([k, t]) => <button key={k} className="chip" title={t} onClick={() => setTxt(t)}>/{k}</button>)}</div>
         <div className="cmp">
           <label className="ico" title="Anexar foto, vídeo, áudio ou documento">📎<input type="file" hidden onChange={e => { const f = e.target.files?.[0]; if (f) send(f, f.name); e.target.value = '' }} /></label>
           <input ref={inp} className="inp" placeholder={sel.ai_paused ? 'Digite uma mensagem' : 'Digite uma mensagem (ao responder, a IA pausa nesta conversa)'} value={txt} onChange={e => setTxt(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') { if (sugRapidas.length === 1 && txt.startsWith('/')) { e.preventDefault(); setTxt(sugRapidas[0][1]) } else send() } }} />
+            onKeyDown={e => { if (e.key === 'Escape') setResp(null); if (e.key === 'Enter') { if (sugRapidas.length === 1 && txt.startsWith('/')) { e.preventDefault(); setTxt(sugRapidas[0][1]) } else send() } }} />
           {!txt.trim() && REC ? <button className={'ico ' + (rec ? 'rec' : '')} disabled={busy} onClick={gravar} title="Gravar áudio">{rec ? '■' : '🎤'}</button>
             : <button className="btn g" disabled={busy || !txt.trim()} onClick={() => send()}>{busy ? '…' : 'Enviar'}</button>}</div></>}</div>
 
@@ -158,6 +173,47 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
           <button className="btn g" style={{ width: '100%', marginTop: 10, height: 44 }} onClick={() => { const v = prompt('Valor do contrato (R$):', L?.value ? String(L.value) : ''); if (v === null) return; const n = Number(v.replace(/\./g, '').replace(',', '.')); upLead({ stage: 'fechado', ...(n ? { value: n } : {}) }) }}>Registrar contrato</button></div>
       </aside>}
     </div>
+    {menu && <div className="ctx" style={{ left: menu.x, top: menu.y }} onClick={e => e.stopPropagation()}>
+      {menu.tipo === 'msg' ? (() => { const m = menu.item; const it: [string, () => void][] = [
+        ['↩ Responder', () => { setResp(m); setTimeout(() => inp.current?.focus(), 0) }],
+        ...(m.body || m.transcript ? [['⧉ Copiar', () => navigator.clipboard.writeText(m.body || m.transcript)] as [string, () => void]] : []),
+        ...(m.media_path ? [['⤓ Baixar', () => baixar(m)] as [string, () => void]] : []),
+        ['➦ Encaminhar', () => setEnc(m)],
+        [m.starred ? '☆ Desfavoritar' : '★ Favoritar', () => upMsg(m, { starred: !m.starred })],
+        ['✦ Responder com IA', () => { analisar() }],
+        ['ⓘ Dados da mensagem', () => setInfo(m)],
+        ['🗑 Ocultar do sistema', () => { if (confirm('Ocultar esta mensagem só no sistema? (o cliente continua vendo no WhatsApp)')) upMsg(m, { hidden: true }) }]]
+        return it.map(([n, f]) => <button key={n} onClick={() => { setMenu(null); f() }}>{n}</button>) })()
+      : (() => { const c = menu.item; const it: [string, () => void][] = [
+        [c.pinned ? '📌 Desafixar conversa' : '📌 Fixar conversa', () => upConv(c, { pinned: !c.pinned })],
+        [c.unread || c.marked_unread ? '✓ Marcar como lida' : '● Marcar como não lida', () => upConv(c, c.unread || c.marked_unread ? { unread: 0, marked_unread: false } : { marked_unread: true })],
+        ['👤 Atribuir a mim', () => upConv(c, { assigned_to: me.id })],
+        [c.ai_paused ? '▶ Reativar IA' : '⏸ Pausar IA', () => upConv(c, { ai_paused: !c.ai_paused, ai_pause_reason: c.ai_paused ? null : 'pausada manualmente' })],
+        [c.archived ? '⇪ Desarquivar' : '🗄 Arquivar conversa', () => upConv(c, { archived: !c.archived })],
+        ['⧉ Copiar número', () => navigator.clipboard.writeText(c.phone)]]
+        return it.map(([n, f]) => <button key={n} onClick={() => { setMenu(null); f() }}>{n}</button>) })()}
+    </div>}
+    {enc && <Modal title="Encaminhar mensagem" onClose={() => setEnc(null)}>
+      <p style={{ fontSize: 13, color: 'var(--mut)', marginBottom: 10 }}>“{(enc.body || enc.transcript || (enc.media_name || 'arquivo')).slice(0, 140)}”</p>
+      <div style={{ maxHeight: 360, overflow: 'auto' }}>{(convs || []).filter(c => c.id !== sel?.id).map(c => <button key={c.id} className="row" style={{ width: '100%', border: 0, background: 'none', padding: '8px 4px', borderBottom: '1px solid #f0ece3', textAlign: 'left' }} onClick={async () => {
+        try {
+          if (enc.media_path) {
+            const { data: f } = await sb.storage.from('whatsapp').download(enc.media_path); if (!f) throw new Error('Arquivo não encontrado.')
+            const path = `out/${c.id}/${crypto.randomUUID()}-${(enc.media_name || 'arquivo').replace(/[^\w.\-]+/g, '_')}`
+            await sb.storage.from('whatsapp').upload(path, f, { contentType: f.type })
+            await callFn('whatsapp', { conversation_id: c.id, body: enc.body || '', media_path: path, media_type: enc.media_type, media_name: enc.media_name || 'arquivo' })
+          } else await callFn('whatsapp', { conversation_id: c.id, body: enc.body || enc.transcript })
+          setEnc(null); loadC(); alert('Encaminhada para ' + (c.name || c.phone))
+        } catch (e: any) { alert(e.message) }
+      }}><div className="av" style={{ background: cor(c.name || c.phone) }}>{initials(c.name || c.phone)}</div><b>{c.name || fone(c.phone)}</b></button>)}</div>
+    </Modal>}
+    {info && <Modal title="Dados da mensagem" onClose={() => setInfo(null)}>
+      <div className="kv"><span>Enviada em</span><b>{new Date(info.created_at).toLocaleString('pt-BR')}</b></div>
+      <div className="kv"><span>Direção</span><b>{info.direction === 'in' ? 'Recebida do cliente' : 'Enviada pelo escritório'}</b></div>
+      {info.direction === 'out' && <div className="kv"><span>Enviada por</span><b>{info.by_ai ? 'IA de atendimento' : info.profiles?.name || 'Celular / equipe'}</b></div>}
+      <div className="kv"><span>Situação</span><b>{({ read: 'Lida', delivered: 'Entregue', sent: 'Enviada', enviada: 'Enviada', recebida: 'Recebida' } as any)[info.status] || info.status}</b></div>
+      {info.media_type && <div className="kv"><span>Tipo</span><b>{info.media_type}</b></div>}
+    </Modal>}
     {nova && <NovaConversa close={(c?: any) => { setNova(false); if (c) { loadC(); setSel(c) } }} />}
   </>
 }

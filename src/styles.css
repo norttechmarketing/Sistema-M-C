@@ -121,3 +121,17 @@ textarea.inp{min-height:90px;resize:vertical}
 .wa3.sem-painel{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}
 @media(max-width:1200px){.wa3.sem-painel{grid-template-columns:minmax(280px,340px) minmax(0,1fr)}}
 @media(max-width:900px){.wa3.sem-painel{grid-template-columns:1fr}}
+/* mensagens no padrão WhatsApp */
+.wa3 .m{position:relative;min-width:90px}.wa3 .m .txt{display:inline}.wa3 .m .meta{float:right;margin:6px 0 -4px 10px;position:relative;top:4px}
+.wa3 .m.media{padding:3px 3px 6px}.wa3 .m.media .txt{display:block;padding:4px 6px 0}.wa3 .m.media .who{padding:2px 6px 0}.wa3 .m.media .meta{float:none;text-align:right;padding-right:6px}
+.wa3 .m.sticker{background:none!important;box-shadow:none!important;padding:0}.wa3 .m.sticker .meta{float:none;display:inline-block;background:rgba(0,0,0,.35);color:#fff;border-radius:8px;padding:1px 6px;margin-top:2px}
+.wa3 .m-arrow{position:absolute;top:2px;right:3px;border:0;width:30px;height:22px;border-radius:0 8px 0 0;opacity:0;cursor:pointer;font-size:15px;line-height:1;color:#8696a0;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 45%);transition:opacity .15s;z-index:2}
+.wa3 .m.out .m-arrow{background:linear-gradient(90deg,rgba(217,253,211,0),#d9fdd3 45%)}.wa3 .m:hover .m-arrow{opacity:1}
+.wa3 .m.sticker .m-arrow,.wa3 .m.media .m-arrow{background:rgba(0,0,0,.35);color:#fff;border-radius:50%;width:24px;height:24px;top:8px;right:8px}
+.wa3 .quote{background:rgba(0,0,0,.05);border-left:4px solid #06cf9c;border-radius:6px;padding:5px 8px;margin:0 0 4px;cursor:pointer;font-size:13px;display:flex;flex-direction:column;max-width:100%}
+.wa3 .m.out .quote{border-left-color:#53bdeb}.wa3 .quote b{color:#06a37b;font-size:12.5px}.wa3 .quote span{color:#54656f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa3 .reply-bar{display:flex;align-items:center;gap:8px;background:#f0f2f5;padding:8px 14px 0}
+.doc-att{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.05);border-radius:8px;padding:10px;margin-bottom:4px;min-width:240px}.doc-att b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.doc-att small{color:#667781;font-size:11.5px}
+.doc-ic{width:36px;height:42px;border-radius:4px;background:#e53935;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;flex:none}
+.ctx{position:fixed;z-index:80;background:#fff;border-radius:10px;box-shadow:0 8px 28px rgba(11,20,26,.22);padding:8px 0;min-width:220px}
+.ctx button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 18px;font-size:14px;color:#3b4a54;cursor:pointer}.ctx button:hover{background:#f5f6f6}

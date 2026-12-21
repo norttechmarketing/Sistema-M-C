@@ -53,6 +53,7 @@ export async function zapiWebhook(admin: any, p: any): Promise<{ conv: string; m
   const row = { conversation_id: c.id, direction: p.fromMe ? 'out' : 'in', body: body || (kind && !saved ? `[${kind} não pôde ser baixado]` : ''), wa_id: p.messageId,
     status: p.fromMe ? 'enviada' : 'recebida', media_path: saved?.path || null, media_type: kind, media_mime: saved?.mime || media?.mimeType || null, media_name: p.document?.fileName || null,
     created_at: p.momment ? new Date(p.momment).toISOString() : undefined }
+  if (p.referenceMessageId) { const { data: ref } = await admin.from('messages').select('id').eq('wa_id', p.referenceMessageId).maybeSingle(); if (ref) (row as any).reply_to = ref.id }
   const { data: msg, error } = await admin.from('messages').insert(row).select('id').single()
   if (error) return null // repetida
   if (p.fromMe) { // equipe respondeu pelo celular: IA pausa nesta conversa

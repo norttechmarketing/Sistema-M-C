@@ -35,7 +35,8 @@ const b64 = (bytes: ArrayBuffer) => { const u = new Uint8Array(bytes); let s = '
 
 // Z-API Omni (painel novo): https://api.omni.z-api.io/v1/channels/{canal}/messages com a Secret Key (sk_...) como Bearer
 const isOmni = () => env('ZAPI_CLIENT_TOKEN').startsWith('sk_')
-async function omni(content: any, phone: string) {
+async function omni(content: any, phone: string, reply?: string) {
+  if (reply) content.messageIdReply = reply
   const r = await fetch(`https://api.omni.z-api.io/v1/channels/${env('ZAPI_INSTANCE')}/messages`, { method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: ['Bearer', env('ZAPI_CLIENT_TOKEN')].join(' ') },
     body: JSON.stringify({ recipient: { identifier: phone }, content }) })
@@ -43,10 +44,10 @@ async function omni(content: any, phone: string) {
   return j.messageId as string
 }
 
-export async function sendText(phone: string, text: string) {
-  if (provider() === 'zapi' && isOmni()) return omni({ type: 'TEXT', body: { message: text } }, phone)
-  if (provider() === 'zapi') return zapi('send-text', { phone, message: text })
-  return metaSend({ to: phone, type: 'text', text: { body: text } })
+export async function sendText(phone: string, text: string, reply?: string) {
+  if (provider() === 'zapi' && isOmni()) return omni({ type: 'TEXT', body: { message: text } }, phone, reply)
+  if (provider() === 'zapi') return zapi('send-text', { phone, message: text, ...(reply && { messageId: reply }) })
+  return metaSend({ to: phone, type: 'text', text: { body: text }, ...(reply && { context: { message_id: reply } }) })
 }
 export async function sendMedia(phone: string, type: string, bytes: ArrayBuffer, mime: string, name: string, caption = '') {
   if (provider() === 'zapi' && isOmni()) {

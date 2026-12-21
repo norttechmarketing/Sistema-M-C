@@ -39,7 +39,7 @@ Deno.serve(async req => {
     const db = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authH } } })
     const { data: ok } = await db.rpc('is_member'); if (!ok) return json({ error: 'Acesso não autorizado.' }, 401)
     if (!provider()) return json({ error: 'WhatsApp ainda não conectado (configure a Z-API ou a API oficial no Supabase).' }, 503)
-    const { conversation_id, body = '', media_path, media_type, media_name } = await req.json().catch(() => ({}))
+    const { conversation_id, body = '', media_path, media_type, media_name, reply_to } = await req.json().catch(() => ({}))
     if (!conversation_id || (!String(body).trim() && !media_path)) return json({ error: 'Mensagem vazia.' }, 400)
     const { data: c } = await db.from('conversations').select('id,phone').eq('id', conversation_id).maybeSingle()
     if (!c) return json({ error: 'Conversa não encontrada.' }, 404)
@@ -52,8 +52,11 @@ Deno.serve(async req => {
         const { data: f } = await admin.storage.from('whatsapp').download(media_path); if (!f) return json({ error: 'Arquivo não encontrado.' }, 404)
         mime = f.type || 'application/octet-stream'
         wa = await sendMedia(c.phone, media_type, await f.arrayBuffer(), mime, media_name || 'arquivo', String(body))
-      } else wa = await sendText(c.phone, String(body).slice(0, 4096))
-      await admin.from('messages').insert({ conversation_id, direction: 'out', body, wa_id: wa, status: 'enviada', sent_by: user.user?.id, media_path: media_path || null, media_type: media_path ? media_type : null, media_mime: mime, media_name: media_name || null })
+      } else {
+        const rw = reply_to ? (await admin.from('messages').select('wa_id').eq('id', reply_to).maybeSingle()).data?.wa_id : undefined
+        wa = await sendText(c.phone, String(body).slice(0, 4096), rw || undefined)
+      }
+      await admin.from('messages').insert({ conversation_id, direction: 'out', body, wa_id: wa, status: 'enviada', sent_by: user.user?.id, reply_to: reply_to || null, media_path: media_path || null, media_type: media_path ? media_type : null, media_mime: mime, media_name: media_name || null })
       await admin.from('conversations').update({ ai_paused: true, ai_pause_reason: 'equipe assumiu a conversa' }).eq('id', conversation_id)
       return json({ ok: true })
     } catch (e) { return json({ error: 'WhatsApp recusou: ' + (e as Error).message }, 502) }
