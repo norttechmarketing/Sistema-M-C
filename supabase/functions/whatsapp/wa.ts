@@ -4,7 +4,7 @@ export const GRAPH = 'https://graph.facebook.com/v21.0'
 // credenciais: segredos do Supabase ou, se não houver, a tabela agency_settings (chave 'zapi_cred', só agência/servidor leem)
 let DB: Record<string, string> = {}
 export async function loadCfg(admin: any) { const { data } = await admin.from('agency_settings').select('value').eq('key', 'zapi_cred').maybeSingle(); DB = data?.value || {} }
-const env = (k: string) => Deno.env.get(k) || DB[k] || ''
+const env = (k: string) => DB[k] || Deno.env.get(k) || ''
 export const provider = () => env('ZAPI_INSTANCE') && env('ZAPI_TOKEN') ? 'zapi' : env('WA_TOKEN') && env('WA_PHONE_ID') ? 'meta' : null
 const metaAuth = () => ({ Authorization: ['Bearer', env('WA_TOKEN')].join(' ') })
 
