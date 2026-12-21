@@ -36,6 +36,8 @@ function Ring({ v }: { v: number }) {
 export default function Atendimento({ me }: { me: { id: string; name: string } }) {
   const [convs, setConvs] = useState<any[] | null>(null); const [sel, setSel] = useState<any>(null); const [msgs, setMsgs] = useState<any[]>([])
   const [txt, setTxt] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [nova, setNova] = useState(false)
+  const [painel, setPainel] = useState(() => { try { return localStorage.getItem('mc_painel') !== '0' } catch { return true } })
+  const togglePainel = () => setPainel(v => { try { localStorage.setItem('mc_painel', v ? '0' : '1') } catch { } return !v })
   const [filtro, setFiltro] = useState('tudo'); const [q, setQ] = useState(''); const [equipe, setEquipe] = useState<any[]>([]); const [rapidas, setRapidas] = useState<string[][]>(RAPIDAS_PADRAO)
   const end = useRef<HTMLDivElement>(null); const [ai, setAi] = useState<any>(null); const [aiBusy, setAiBusy] = useState(false); const inp = useRef<HTMLInputElement>(null)
   const loadC = () => sb.from('conversations').select('*,leads(id,name,stage,score,ai_summary,ai_next,ai_intent,origin,area,value,campaign_name,ad_name,client_id),profiles(name)').order('last_message_at', { ascending: false }).limit(300).then(({ data }) => { setConvs(data || []); setSel((s: any) => s ? (data || []).find((c: any) => c.id === s.id) || s : s) })
@@ -94,7 +96,7 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
   let ultimoDia = ''
 
   return <>
-    <div className={'wa3' + (sel ? ' chat' : '')}>
+    <div className={'wa3' + (sel ? ' chat' : '') + (painel ? '' : ' sem-painel')}>
       <div className="wl">
         <div className="wl-h"><div className="av" style={{ background: cor(me.name) }}>{initials(me.name)}</div><span className="sp" />
           <button className="ico" title="Nova conversa" onClick={() => setNova(true)}>＋</button></div>
@@ -115,7 +117,8 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
           <div className="av" style={{ background: cor(sel.name || sel.phone) }}>{initials(sel.name || sel.phone)}</div>
           <div style={{ minWidth: 0 }}><b>{sel.name || L?.name || fone(sel.phone)}</b><small style={{ display: 'block', color: '#667781' }}>{fone(sel.phone)}</small></div><span className="sp" />
           <span className="tag t-g" style={{ padding: '6px 12px' }}>Atendente: {sel.profiles?.name || (sel.ai_paused ? '—' : 'IA')}</span>
-          <button className={'btn sm ' + (sel.ai_paused ? 'g' : 'o')} title={sel.ai_pause_reason || ''} onClick={async () => { const v = !sel.ai_paused; await sb.from('conversations').update({ ai_paused: v, ai_pause_reason: v ? 'pausada manualmente' : null }).eq('id', sel.id); loadC() }}>{sel.ai_paused ? '▶ Reativar IA' : '⏸ Pausar IA'}</button></div>
+          <button className={'btn sm ' + (sel.ai_paused ? 'g' : 'o')} title={sel.ai_pause_reason || ''} onClick={async () => { const v = !sel.ai_paused; await sb.from('conversations').update({ ai_paused: v, ai_pause_reason: v ? 'pausada manualmente' : null }).eq('id', sel.id); loadC() }}>{sel.ai_paused ? '▶ Reativar IA' : '⏸ Pausar IA'}</button>
+          <button className={'btn sm ' + (painel ? '' : 'o')} title={painel ? 'Esconder dados do caso' : 'Mostrar dados do caso'} onClick={togglePainel}>{painel ? 'Ocultar painel ›' : '‹ Dados do caso'}</button></div>
         <div className="msgs">
           {L?.ad_name || L?.campaign_name ? <div className="sys">⚙ Contato iniciado pelo anúncio “{L.ad_name || L.campaign_name}”</div> : L?.origin && L.origin !== 'outro' ? <div className="sys">⚙ Origem: {ORIG[L.origin]}</div> : null}
           {msgs.map(m => { const d = dia(m.created_at); const sep = d !== ultimoDia; ultimoDia = d
@@ -135,7 +138,7 @@ export default function Atendimento({ me }: { me: { id: string; name: string } }
           {!txt.trim() && REC ? <button className={'ico ' + (rec ? 'rec' : '')} disabled={busy} onClick={gravar} title="Gravar áudio">{rec ? '■' : '🎤'}</button>
             : <button className="btn g" disabled={busy || !txt.trim()} onClick={() => send()}>{busy ? '…' : 'Enviar'}</button>}</div></>}</div>
 
-      {sel && <aside className="lp">
+      {sel && painel && <aside className="lp">
         <div className="lp-top"><div className="av" style={{ width: 84, height: 84, fontSize: 28, background: cor(sel.name || sel.phone) }}>{initials(sel.name || L?.name || sel.phone)}</div>
           <h3>{sel.name || L?.name || fone(sel.phone)}</h3><small>{fone(sel.phone)}</small>
           <div className="row" style={{ justifyContent: 'center', gap: 6, marginTop: 10 }}><span className={'tag ' + st[1]}>{st[0]}</span>{L?.area && <span className="tag t-g">{L.area}</span>}{L?.origin && <span className={'tag ' + (L.origin === 'meta' ? 't-meta' : L.origin === 'google' ? 't-goo' : 't-n')}>{ORIG[L.origin]}</span>}</div></div>
